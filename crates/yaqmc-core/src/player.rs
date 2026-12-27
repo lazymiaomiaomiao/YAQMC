@@ -629,6 +629,25 @@ impl PlayerService {
             .map_err(|_| "track-not-downloadable")?
     }
 
+    /// Download the decrypted audio for `song` into `destination`.
+    ///
+    /// Uses the same resolver and media preparer as playback, so the download
+    /// follows the active account's entitlement and preferred quality. The
+    /// destination path must come from a host-owned save dialog.
+    pub async fn download_track(
+        &self,
+        song: &Song,
+        destination: &std::path::Path,
+    ) -> Result<crate::download::TrackDownloadResult, crate::download::DownloadError> {
+        crate::download::download_track(
+            self.resolver.as_ref(),
+            self.preparer.as_ref(),
+            song,
+            destination,
+        )
+        .await
+    }
+
     pub async fn queue_snapshot(&self) -> QueueSnapshot {
         let core = self.core.read().await;
         QueueSnapshot {

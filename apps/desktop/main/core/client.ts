@@ -28,6 +28,7 @@ const LONG_METHODS = new Set([
   'plugin_store_releases',
   'diagnostics_export_bundle_to',
   'statistics_export_to',
+  'download_track_to',
   'platform_export_diagnostics',
   'provider_playlist',
   'qqmusic_playlist',

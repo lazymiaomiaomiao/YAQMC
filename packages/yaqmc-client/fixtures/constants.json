@@ -35,7 +35,8 @@
     "diagnostics_export_bundle_to",
     "statistics_export_to",
     "preferences_set_background_from",
-    "plugin_install_from"
+    "plugin_install_from",
+    "download_track_to"
   ],
   "protocolVersion": 1,
   "shutdownTimeoutMs": 5000

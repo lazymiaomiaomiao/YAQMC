@@ -43,8 +43,8 @@ use super::types::{
     ProviderSearchParams, ProviderUrlParams, QualityParams, RecordErrorRequest, ReferenceParams,
     ReorderParams, RepeatParams, SampleParams, SearchParams, SeekParams, SettingKeyParams,
     SettingWriteParams, ShareSongParams, SongIdParams, StatisticsRangeParams,
-    SurfaceInteractionParams, TokenParams, TrackParams, TracksParams, UrlParams, ValueParams,
-    VolumeParams,
+    SurfaceInteractionParams, TokenParams, TrackDownloadParams, TrackParams, TracksParams, UrlParams,
+    ValueParams, VolumeParams,
 };
 use super::HostDispatchHooks;
 
@@ -255,6 +255,7 @@ pub const CORE_DISPATCH_METHODS: &[&str] = &[
     "statistics_export_to",
     "preferences_set_background_from",
     "plugin_install_from",
+    "download_track_to",
 ];
 
 #[derive(Debug)]
@@ -2451,6 +2452,14 @@ async fn invoke_core(
         "preferences_set_background_from" => {
             let PathParams { path } = parse(&params)?;
             cmd(ops::preferences_set_background_from(&core.config().paths.data_dir, path).await)
+        }
+        "download_track_to" => {
+            let TrackDownloadParams { track, path } = parse(&params)?;
+            cmd(core
+                .player()
+                .download_track(&track, std::path::Path::new(&path))
+                .await
+                .map_err(|error| error.to_string()))
         }
         #[cfg(feature = "plugins")]
         "plugin_install_from" => {

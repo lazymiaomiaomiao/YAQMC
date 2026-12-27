@@ -83,7 +83,11 @@ export interface HostClipboardBridge {
 }
 
 export type HostOpenFileKind = 'background-image' | 'plugin-package';
-export type HostSaveFileKind = 'diagnostics-zip' | 'statistics-json' | 'statistics-csv';
+export type HostSaveFileKind =
+  | 'diagnostics-zip'
+  | 'statistics-json'
+  | 'statistics-csv'
+  | 'audio-file';
 
 /** Extra host IPC (`dialog.pickSave` / `dialog.pickFile`); not inventory MethodNames. */
 export interface HostDialogBridge {

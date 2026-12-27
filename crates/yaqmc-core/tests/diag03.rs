@@ -70,8 +70,10 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 fn dialog_split_io_methods_are_protocol_only_core_owned() {
     for name in [
         "diagnostics_export_bundle_to",
+        "statistics_export_to",
         "preferences_set_background_from",
         "plugin_install_from",
+        "download_track_to",
     ] {
         assert!(PROTOCOL_ONLY_METHODS.contains(&name), "{name}");
         let spec = method(name).expect(name);

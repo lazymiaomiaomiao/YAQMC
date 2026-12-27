@@ -29,6 +29,29 @@ function capabilityEnabled(
 
 export const READY_QUEUE_TIMEOUT_MS = 15_000;
 
+/**
+ * File-system safe default name for a downloaded track: `歌手 - 歌名`.
+ * Illegal characters on Windows/macOS/Linux are replaced and trailing dots
+ * or spaces are trimmed; the Core later swaps in the real audio extension.
+ */
+function downloadFileName(track: {
+  title: string;
+  artists: readonly { name: string }[];
+}): string {
+  const raw =
+    track.artists.length > 0
+      ? `${track.artists.map((artist) => artist.name).join('、')} - ${track.title}`
+      : track.title;
+  const cleaned = raw
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/g, '');
+  const limited = cleaned.slice(0, 120).trim();
+  return limited.length > 0 ? limited : 'track';
+}
+
 export class CoreUnavailableError extends Error {
   readonly code = 'core.unavailable';
 
@@ -90,6 +113,20 @@ export class YaqmcClient {
       this.invoke('player_set_lyrics', { document }),
     lyrics: () => this.invoke('player_lyrics'),
     projection: () => this.invoke('lyrics_surface_projection'),
+    /**
+     * Download one track's decrypted audio. The host save dialog picks the
+     * destination; the Core writes the file with the resolved format's
+     * extension. Returns `null` when the user cancels.
+     */
+    downloadTrack: async (track: MethodParams['download_track_to']['track']) => {
+      if (!capabilityEnabled(this.bridge, 'fileExport')) return null;
+      const path = await this.host.dialog?.pickSave({
+        kind: 'audio-file',
+        defaultPath: `${downloadFileName(track)}.flac`,
+      });
+      if (!path) return null;
+      return this.invoke('download_track_to', { track, path });
+    },
   };
 
   readonly continuation = {

@@ -87,3 +87,18 @@ The 2026-08-10 Arch baseline recorded a 206 response for bytes 0-524287 in 195 m
 not audible time-to-first-audio: the report did not timestamp source resolution, decoder readiness or the first
 device callback, and it contains no prior-build measurement. Remote-seek latency and a before/after audible result
 therefore remain pending.
+
+## Track download (`download_track_to`)
+
+Playback itself still never writes decrypted audio to disk; only an explicit, user-initiated download does.
+The renderer calls `player.downloadTrack(track)`: the host save dialog (`kind: 'audio-file'`) picks the
+destination, the host authorizes that exact path once for 5 minutes, and forwards `download_track_to` to the Core.
+
+In the Core, `download.rs` reuses the same `PlaybackSourceResolver::resolve` and `MediaPreparer::prepare` as
+playback, opens the already-decrypted stream via `open_playback_stream` (local file or range stream), then writes
+a temporary file next to the destination on a blocking thread, syncs it and atomically renames it into place.
+
+- Preview-only sources (`is_preview`) and `ProtectedHls` are rejected; no preview snippet or undecrypted HLS is written.
+- No vkey/ekey/VMP signing is added or forged: only sources the current account is entitled to and the playback pipeline can decrypt.
+- The extension follows the resolved format (`flac`, `mp3`, `m4a`, `wav`); a relative name lands in the system Downloads directory.
+- Each download is bounded by the protocol `long` timeout (120 s); failures and cancellation leave no partial file behind.

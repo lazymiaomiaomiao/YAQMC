@@ -1582,6 +1582,18 @@ export interface StatisticsExportResult {
   sessionCount: number;
 }
 
+/** Result of `download_track_to`: the decrypted audio file written to disk. */
+export interface TrackDownloadResult {
+  /** Absolute path of the written audio file. */
+  path: string;
+  /** File extension of the written audio: `flac`, `mp3`, `m4a` or `wav`. */
+  format: string;
+  /** Quality label reported by the provider for the resolved source. */
+  qualityLabel: string;
+  /** Number of plaintext audio bytes written. */
+  bytes: number;
+}
+
 export interface StatisticsClearResult {
   deletedSessions: number;
   revision: number;

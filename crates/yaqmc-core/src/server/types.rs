@@ -606,6 +606,14 @@ pub struct TrackParams {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TrackDownloadParams {
+    pub track: crate::player::Song,
+    /// Absolute output path chosen by the host-owned save dialog.
+    pub path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct RepeatParams {
     pub mode: crate::player::RepeatMode,
 }

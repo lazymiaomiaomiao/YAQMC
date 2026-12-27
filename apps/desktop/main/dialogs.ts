@@ -89,6 +89,14 @@ export const STATISTICS_CSV_FILTERS: DialogFileFilter[] = [
   { name: 'CSV document', extensions: ['csv'] },
 ];
 
+/** Track download filters; the Core rewrites the extension to the resolved format. */
+export const AUDIO_FILE_FILTERS: DialogFileFilter[] = [
+  { name: 'FLAC 无损音频', extensions: ['flac'] },
+  { name: 'MP3 音频', extensions: ['mp3'] },
+  { name: 'M4A 音频', extensions: ['m4a'] },
+  { name: 'WAV 音频', extensions: ['wav'] },
+];
+
 export const BACKGROUND_IMAGE_FILTERS: DialogFileFilter[] = [
   { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] },
 ];
@@ -102,6 +110,7 @@ export const PATH_PICKER_KINDS = [
   'diagnostics-zip',
   'statistics-json',
   'statistics-csv',
+  'audio-file',
   'background-image',
   'plugin-package',
 ] as const;
@@ -111,6 +120,7 @@ const FILTERS_BY_KIND: Record<PathPickerKind, DialogFileFilter[]> = {
   'diagnostics-zip': DIAGNOSTICS_ZIP_FILTERS,
   'statistics-json': STATISTICS_JSON_FILTERS,
   'statistics-csv': STATISTICS_CSV_FILTERS,
+  'audio-file': AUDIO_FILE_FILTERS,
   'background-image': BACKGROUND_IMAGE_FILTERS,
   'plugin-package': PLUGIN_PACKAGE_FILTERS,
 };
@@ -140,6 +150,19 @@ export function resolveStatisticsSavePath(
     return withExtension;
   }
   return path.join(downloadsDir, withExtension);
+}
+
+/**
+ * Resolve a track download save path. Relative names land under Downloads;
+ * the audio extension is intentionally left alone because the Core rewrites
+ * it to the format the account actually resolved.
+ */
+export function resolveTrackSavePath(filePath: string, downloadsDir: string): string {
+  const trimmed = filePath.trim();
+  if (path.isAbsolute(trimmed) || downloadsDir.length === 0) {
+    return trimmed;
+  }
+  return path.join(downloadsDir, trimmed);
 }
 
 export function filtersFor(kind: PathPickerKind): DialogFileFilter[] {

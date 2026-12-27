@@ -878,6 +878,11 @@ const METHODS: &[MethodSpec] = &[
         MethodOwner::Core,
         OriginClass::MainRenderer,
     ),
+    spec(
+        "download_track_to",
+        MethodOwner::Core,
+        OriginClass::MainRenderer,
+    ),
 ];
 
 pub const PROTOCOL_ONLY_METHODS: &[&str] = &[
@@ -907,6 +912,7 @@ pub const PROTOCOL_ONLY_METHODS: &[&str] = &[
     "statistics_export_to",
     "preferences_set_background_from",
     "plugin_install_from",
+    "download_track_to",
 ];
 
 const fn spec(name: &'static str, owner: MethodOwner, origins: OriginClass) -> MethodSpec {
@@ -946,6 +952,8 @@ const fn timeout_class(name: &str) -> TimeoutClass {
         || const_eq(name, "plugin_store_releases")
         || const_eq(name, "diagnostics_export_bundle_to")
         || const_eq(name, "statistics_export_to")
+        // Streaming a whole track can exceed the standard timeout on slow links.
+        || const_eq(name, "download_track_to")
         || const_eq(name, "platform_export_diagnostics")
         || const_eq(name, "provider_playlist")
         || const_eq(name, "qqmusic_playlist")

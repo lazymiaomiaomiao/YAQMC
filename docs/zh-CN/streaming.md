@@ -59,3 +59,18 @@ HTTP 逻辑集中在 `streaming.rs`，Rodio 只接收 `Read + Seek`。段大小 
 
 确定性本地 HTTP fixture 覆盖 206、200 回退、416、重叠读取、未缓存 seek、取消、临时文件清理、
 缓存提升和 403 过期。外部 `.mflac` + ekey 测试文件不会提交到仓库。
+
+## 下载音频文件（`download_track_to`）
+
+播放链路本身仍然不落盘明文；只有用户主动触发的单曲下载会写文件。渲染层调用
+`player.downloadTrack(track)`，先经宿主保存对话框取得目标路径（`kind: 'audio-file'`），
+宿主对该路径做 5 分钟一次性授权后，再把 `download_track_to` 转发给 Core。
+
+Core 侧 `download.rs` 复用与播放相同的 `PlaybackSourceResolver::resolve` 与
+`MediaPreparer::prepare`，再通过 `open_playback_stream` 取得已解密的流（本地文件或
+Range 流），在阻塞线程中写入目标目录下的临时文件、`sync` 后原子改名。限制如下：
+
+- 官方试听（`is_preview`）与 `ProtectedHls` 一律拒绝，不会把预览片段或未解密的 HLS 写出来；
+- 不额外生成或伪造 vkey/ekey/VMP，只导出当前账号确实有权益、播放管线本身能解密播放的音源；
+- 文件扩展名以实际解析到的格式（`flac` / `mp3` / `m4a` / `wav`）为准，未带绝对路径时落在系统下载目录；
+- 单次下载受协议 `long` 超时（120 秒）约束，失败或取消时不留下半截文件。

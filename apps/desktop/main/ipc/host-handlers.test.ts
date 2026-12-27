@@ -793,6 +793,46 @@ describe('IpcRouter host intercepts', () => {
     );
   });
 
+  it('authorizes a track download once for the choosing window and path', async () => {
+    const trackPath = path.join(os.tmpdir(), 'Artist - Song.flac');
+    const dialogs = mockDialogs({
+      save: { canceled: false, filePath: trackPath },
+      open: { canceled: true, filePaths: [] },
+    });
+    const result = { path: trackPath, format: 'flac', qualityLabel: 'SQ', bytes: 2048 };
+    const coreInvoke = vi.fn(async () => result);
+    const handlers = createHostHandlers({
+      openExternal: vi.fn(),
+      lyrics: mockLyrics(),
+      unlock: mockUnlock(),
+      capabilities: () => lyricsSurfaceCapabilities({ platform: 'win32', nativeWayland: false }),
+      showMainAndOpenSettings: vi.fn(),
+      dialogs,
+      downloadsDir: () => 'D:\\Downloads',
+      coreInvoke,
+    });
+    const params = { track: { id: 'track-1', title: 'Song' }, path: trackPath };
+
+    await expect(
+      handlers[DIALOG_PICK_SAVE]?.({ kind: 'audio-file', defaultPath: 'Artist - Song.flac' }, 1, 'main'),
+    ).resolves.toBe(trackPath);
+    expect(dialogs.showSaveDialog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filters: expect.arrayContaining([
+          { name: 'FLAC 无损音频', extensions: ['flac'] },
+        ]),
+      }),
+    );
+    await expect(handlers.download_track_to?.(params, 2, 'main')).rejects.toThrow(
+      'not authorized',
+    );
+    await expect(handlers.download_track_to?.(params, 1, 'main')).resolves.toEqual(result);
+    expect(coreInvoke).toHaveBeenCalledWith('download_track_to', params, 'main');
+    await expect(handlers.download_track_to?.(params, 1, 'main')).rejects.toThrow(
+      'not authorized',
+    );
+  });
+
   it('opens the Core log folder via shell.openPath and reveals existing zips', async () => {
     const logDir = mkdtempSync(path.join(os.tmpdir(), 'yaqmc-logs-'));
     const openPath = vi.fn(async () => '');

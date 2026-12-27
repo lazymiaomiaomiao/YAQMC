@@ -3015,5 +3015,17 @@
     "responseCap": 1048576,
     "timeoutClass": "long",
     "timeoutMs": 120000
+  },
+  {
+    "allowedOrigins": [
+      "main"
+    ],
+    "mainWindowOnly": true,
+    "name": "download_track_to",
+    "owner": "core",
+    "requestCap": 1048576,
+    "responseCap": 1048576,
+    "timeoutClass": "long",
+    "timeoutMs": 120000
   }
 ]

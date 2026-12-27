@@ -303,6 +303,7 @@ fn dialog_split_io_methods_are_core_owned_main_only_with_default_caps() {
         "statistics_export_to",
         "preferences_set_background_from",
         "plugin_install_from",
+        "download_track_to",
     ] {
         assert!(PROTOCOL_ONLY_METHODS.contains(&name), "{name}");
         let spec = method(name).expect(name);
@@ -343,6 +344,12 @@ fn dialog_split_io_methods_are_core_owned_main_only_with_default_caps() {
     assert_eq!(
         method("plugin_install_from")
             .expect("install from")
+            .timeout_class,
+        TimeoutClass::Long
+    );
+    assert_eq!(
+        method("download_track_to")
+            .expect("download track to")
             .timeout_class,
         TimeoutClass::Long
     );

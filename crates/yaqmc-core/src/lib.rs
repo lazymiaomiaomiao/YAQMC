@@ -6,6 +6,7 @@ pub mod continuation;
 pub mod credentials;
 mod device_playback;
 pub mod diagnostics;
+pub mod download;
 pub mod fullscreen_watch;
 pub mod issue_reporter;
 #[cfg(feature = "local-api")]

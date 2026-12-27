@@ -18,6 +18,7 @@ import {
   pickSave,
   resolveDiagnosticsSavePath,
   resolveStatisticsSavePath,
+  resolveTrackSavePath,
   type PathPickerKind,
   type ShowOpenDialog,
   type ShowSaveDialog,
@@ -272,13 +273,13 @@ function openFileKindFromParams(
 
 function saveFileKindFromParams(
   params: unknown,
-): Extract<PathPickerKind, 'diagnostics-zip' | 'statistics-json' | 'statistics-csv'> {
+): Extract<PathPickerKind, 'diagnostics-zip' | 'statistics-json' | 'statistics-csv' | 'audio-file'> {
   const kind =
     params && typeof params === 'object' && 'kind' in params
       ? (params as { kind?: unknown }).kind
       : undefined;
   if (kind === undefined || kind === 'diagnostics-zip') return 'diagnostics-zip';
-  if (kind === 'statistics-json' || kind === 'statistics-csv') return kind;
+  if (kind === 'statistics-json' || kind === 'statistics-csv' || kind === 'audio-file') return kind;
   throw new Error('dialog.pickSave requires a supported kind');
 }
 
@@ -525,6 +526,8 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
   // narrow hand-off so a stale reconcile cannot immediately relock the surface.
   const pendingUnlock = new Set<LyricsSurfaceKind>();
   const authorizedStatisticsExports = new Map<string, number>();
+  /// One-shot download destinations authorized by the host save dialog.
+  const authorizedTrackDownloads = new Map<string, number>();
   const exportPathKey = (target: string): string => {
     const resolved = path.resolve(target);
     return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
@@ -534,6 +537,8 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
     target: string,
     format: 'json' | 'csv',
   ): string => `${webContentsId}\0${format}\0${exportPathKey(target)}`;
+  const trackDownloadAuthorizationKey = (webContentsId: number, target: string): string =>
+    `${webContentsId}\0track\0${exportPathKey(target)}`;
 
   const hideLegacyUnlockOverlay = (kind: LyricsSurfaceKind): void => {
     deps.unlock.hide(kind);
@@ -746,20 +751,27 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
       const downloads = deps.downloadsDir?.() ?? '';
       const kind = saveFileKindFromParams(params);
       const format = kind === 'statistics-json' ? 'json' : kind === 'statistics-csv' ? 'csv' : null;
-      const fallback = format ? `YAQMC-statistics.${format}` : DIAGNOSTICS_ZIP_DEFAULT_NAME;
+      const isAudio = kind === 'audio-file';
+      const fallback = format
+        ? `YAQMC-statistics.${format}`
+        : isAudio
+          ? 'YAQMC-track.flac'
+          : DIAGNOSTICS_ZIP_DEFAULT_NAME;
       const initialPath = defaultPathFromParams(params, fallback);
+      const resolvePath = (value: string): string =>
+        format
+          ? resolveStatisticsSavePath(value, downloads, format)
+          : isAudio
+            ? resolveTrackSavePath(value, downloads)
+            : resolveDiagnosticsSavePath(value, downloads);
       const chosen = await pickSave(showSaveDialog, {
         filters: filtersFor(kind),
-        defaultPath: format
-          ? resolveStatisticsSavePath(initialPath, downloads, format)
-          : resolveDiagnosticsSavePath(initialPath, downloads),
+        defaultPath: resolvePath(initialPath),
       });
       if (chosen === null) {
         return null;
       }
-      const resolved = format
-        ? resolveStatisticsSavePath(chosen, downloads, format)
-        : resolveDiagnosticsSavePath(chosen, downloads);
+      const resolved = resolvePath(chosen);
       if (format) {
         if (webContentsId === undefined) {
           throw new Error('statistics save dialog requires a renderer window');
@@ -771,6 +783,19 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
         if (authorizedStatisticsExports.size >= 16) authorizedStatisticsExports.clear();
         authorizedStatisticsExports.set(
           statisticsAuthorizationKey(webContentsId, resolved, format),
+          now + 5 * 60_000,
+        );
+      } else if (isAudio) {
+        if (webContentsId === undefined) {
+          throw new Error('audio save dialog requires a renderer window');
+        }
+        const now = Date.now();
+        for (const [key, expiresAt] of authorizedTrackDownloads) {
+          if (expiresAt <= now) authorizedTrackDownloads.delete(key);
+        }
+        if (authorizedTrackDownloads.size >= 16) authorizedTrackDownloads.clear();
+        authorizedTrackDownloads.set(
+          trackDownloadAuthorizationKey(webContentsId, resolved),
           now + 5 * 60_000,
         );
       }
@@ -861,6 +886,25 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
       throw new Error('statistics export requires the Core bridge');
     }
     return deps.coreInvoke('statistics_export_to', params, origin);
+  };
+
+  handlers.download_track_to = async (params, webContentsId, origin) => {
+    const record = params && typeof params === 'object' ? (params as Record<string, unknown>) : {};
+    const target = typeof record.path === 'string' ? record.path : '';
+    const key =
+      target && webContentsId !== undefined
+        ? trackDownloadAuthorizationKey(webContentsId, target)
+        : '';
+    const expiresAt = key ? authorizedTrackDownloads.get(key) : undefined;
+    if (!key || expiresAt === undefined || expiresAt <= Date.now()) {
+      if (key) authorizedTrackDownloads.delete(key);
+      throw new Error('track download path was not authorized by the save dialog');
+    }
+    authorizedTrackDownloads.delete(key);
+    if (!deps.coreInvoke) {
+      throw new Error('track download requires the Core bridge');
+    }
+    return deps.coreInvoke('download_track_to', params, origin);
   };
 
   if (deps.coreInvoke && deps.dataDir) {

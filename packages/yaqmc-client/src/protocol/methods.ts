@@ -94,6 +94,7 @@ import type {
   SurfaceCapabilities,
   SurfaceInteraction,
   SurfaceRuntimeMap,
+  TrackDownloadResult,
   Page,
 } from './dto';
 import type { PlatformAttach } from './types';
@@ -354,6 +355,7 @@ export const PROTOCOL_ONLY_METHODS = [
   'statistics_export_to',
   'preferences_set_background_from',
   'plugin_install_from',
+  'download_track_to',
 ] as const;
 
 export const METHOD_NAMES = [...MIGRATED_METHOD_NAMES, ...PROTOCOL_ONLY_METHODS] as const;
@@ -754,6 +756,8 @@ export type MethodParams = Exhaustive<{
   statistics_export_to: NamedRequest<StatisticsExportRequest>;
   preferences_set_background_from: { path: string };
   plugin_install_from: NamedRequest<PluginInstallRequest>;
+  /** Download one track's decrypted audio to the path chosen by the host save dialog. */
+  download_track_to: { track: Song; path: string };
 }>;
 
 export type MethodResult = Exhaustive<{
@@ -989,6 +993,7 @@ export type MethodResult = Exhaustive<{
   statistics_export_to: StatisticsExportResult;
   preferences_set_background_from: ManagedBackgroundImage;
   plugin_install_from: PluginRecord;
+  download_track_to: TrackDownloadResult;
 }>;
 
 export type ParamsOf<M extends MethodName> = MethodParams[M];

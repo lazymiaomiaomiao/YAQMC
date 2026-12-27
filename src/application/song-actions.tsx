@@ -4,6 +4,7 @@ import { useCommentsPanelStore } from './comments-panel-store';
 import { dispatchPluginUiAction } from './plugin-runtime';
 import { usePluginUiSnapshot } from './plugin-ui';
 import { usePlayerStore } from './player-store';
+import { useSongDownloadAction } from './use-song-download-action';
 import { useSongShareActions } from './use-song-share-actions';
 import type { Song } from '../domain/music';
 import { useAddToPlaylistPicker } from '../components/AddToPlaylistPicker';
@@ -51,6 +52,7 @@ export function useSongActions(track: Song, options: SongActionsOptions = {}): S
   const pluginActions = usePluginUiSnapshot().track;
   const addToPlaylist = useAddToPlaylistPicker(track);
   const share = useSongShareActions(track);
+  const download = useSongDownloadAction(track);
 
   const items: SongActionItem[] = [...leadingItems];
   if (includeQueueAction) {
@@ -88,6 +90,12 @@ export function useSongActions(track: Song, options: SongActionsOptions = {}): S
     label: t('copySongText'),
     disabled: !share.available,
     action: () => share.copy('text'),
+  });
+  items.push({
+    id: 'download',
+    label: download.downloading ? t('downloadTrackBusy') : t('downloadTrack'),
+    disabled: !download.available || download.downloading,
+    action: () => download.download(),
   });
   for (const action of pluginActions) {
     items.push({

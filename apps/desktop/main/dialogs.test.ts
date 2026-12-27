@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { FRAME_HARD_CAP_BYTES } from '@yaqmc/client';
 import {
+  AUDIO_FILE_FILTERS,
   BACKGROUND_IMAGE_FILTERS,
   DIAGNOSTICS_ZIP_DEFAULT_NAME,
   DIAGNOSTICS_ZIP_FILTERS,
@@ -16,6 +17,7 @@ import {
   PLUGIN_PACKAGE_FILTERS,
   resolveDiagnosticsSavePath,
   resolveStatisticsSavePath,
+  resolveTrackSavePath,
   STATISTICS_CSV_FILTERS,
   STATISTICS_JSON_FILTERS,
   type OpenDialogResult,
@@ -38,6 +40,7 @@ describe('typed filters for the §27.4 flows', () => {
       'diagnostics-zip',
       'statistics-json',
       'statistics-csv',
+      'audio-file',
       'background-image',
       'plugin-package',
     ]);
@@ -48,6 +51,14 @@ describe('typed filters for the §27.4 flows', () => {
     expect(STATISTICS_JSON_FILTERS).toEqual([{ name: 'JSON document', extensions: ['json'] }]);
     expect(filtersFor('statistics-csv')).toEqual(STATISTICS_CSV_FILTERS);
     expect(STATISTICS_CSV_FILTERS).toEqual([{ name: 'CSV document', extensions: ['csv'] }]);
+
+    expect(filtersFor('audio-file')).toEqual(AUDIO_FILE_FILTERS);
+    expect(AUDIO_FILE_FILTERS.map((filter) => filter.extensions[0])).toEqual([
+      'flac',
+      'mp3',
+      'm4a',
+      'wav',
+    ]);
 
     expect(filtersFor('background-image')).toEqual(BACKGROUND_IMAGE_FILTERS);
     expect(BACKGROUND_IMAGE_FILTERS).toEqual([
@@ -72,6 +83,20 @@ describe('resolveStatisticsSavePath', () => {
     );
     expect(resolveStatisticsSavePath('listening', downloads, 'csv')).toBe(
       path.join(downloads, 'listening.csv'),
+    );
+  });
+});
+
+describe('resolveTrackSavePath', () => {
+  it('keeps an absolute audio path and leaves the extension for the Core to finalize', () => {
+    const downloads = path.join(os.tmpdir(), 'yaqmc-downloads');
+    const absolute = path.join(os.tmpdir(), 'Artist - Song.flac');
+    expect(resolveTrackSavePath(absolute, downloads)).toBe(absolute);
+    expect(resolveTrackSavePath('Artist - Song.flac', downloads)).toBe(
+      path.join(downloads, 'Artist - Song.flac'),
+    );
+    expect(resolveTrackSavePath('Artist - Song', downloads)).toBe(
+      path.join(downloads, 'Artist - Song'),
     );
   });
 });
