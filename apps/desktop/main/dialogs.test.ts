@@ -10,6 +10,7 @@ import {
   DIAGNOSTICS_ZIP_DEFAULT_NAME,
   DIAGNOSTICS_ZIP_FILTERS,
   filtersFor,
+  filtersForSave,
   PATH_PICKER_KINDS,
   pickDirectory,
   pickFile,
@@ -70,6 +71,23 @@ describe('typed filters for the §27.4 flows', () => {
       { name: 'YAQMC Plugin', extensions: ['yaqmc-plugin', 'css', 'js', 'ts'] },
       { name: 'All files', extensions: ['*'] },
     ]);
+  });
+
+  it('preselects the audio save filter that matches the requested extension', () => {
+    expect(filtersForSave('audio-file', 'Artist - Song.mp3')[0]).toEqual({
+      name: 'MP3 音频',
+      extensions: ['mp3'],
+    });
+    expect(filtersForSave('audio-file', 'Artist - Song.FLAC')[0]).toEqual({
+      name: 'FLAC 无损音频',
+      extensions: ['flac'],
+    });
+    expect(filtersForSave('audio-file', 'Artist - Song')[0]).toEqual(
+      filtersFor('audio-file')[0],
+    );
+    expect(filtersForSave('diagnostics-zip', 'report.mp3')).toEqual(
+      filtersFor('diagnostics-zip'),
+    );
   });
 });
 

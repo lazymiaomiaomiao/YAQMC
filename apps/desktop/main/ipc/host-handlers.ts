@@ -13,6 +13,7 @@ import path from 'node:path';
 import {
   DIAGNOSTICS_ZIP_DEFAULT_NAME,
   filtersFor,
+  filtersForSave,
   pickDirectory,
   pickFile,
   pickSave,
@@ -765,7 +766,7 @@ export function createHostHandlers(deps: HostHandlerDeps): Record<string, HostHa
             ? resolveTrackSavePath(value, downloads)
             : resolveDiagnosticsSavePath(value, downloads);
       const chosen = await pickSave(showSaveDialog, {
-        filters: filtersFor(kind),
+        filters: filtersForSave(kind, initialPath),
         defaultPath: resolvePath(initialPath),
       });
       if (chosen === null) {

@@ -172,6 +172,23 @@ export function filtersFor(kind: PathPickerKind): DialogFileFilter[] {
   }));
 }
 
+/**
+ * Save-dialog filters ordered for the requested file name: for audio files the
+ * filter matching `defaultPath`'s extension comes first, so choosing MP3 in the
+ * app shows "MP3 音频" as the preselected save type instead of always FLAC.
+ */
+export function filtersForSave(kind: PathPickerKind, defaultPath: string): DialogFileFilter[] {
+  const filters = filtersFor(kind);
+  if (kind !== 'audio-file') return filters;
+  const extension = path.extname(defaultPath).replace(/^\./, '').toLowerCase();
+  if (!extension) return filters;
+  const preferred = filters.filter((filter) =>
+    filter.extensions.some((candidate) => candidate.toLowerCase() === extension),
+  );
+  if (preferred.length === 0) return filters;
+  return [...preferred, ...filters.filter((filter) => !preferred.includes(filter))];
+}
+
 function cloneFilters(filters: readonly DialogFileFilter[]): DialogFileFilter[] {
   return filters.map((filter) => ({
     name: filter.name,
