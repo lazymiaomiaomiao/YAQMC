@@ -93,6 +93,21 @@ pub(crate) async fn fetch_account_entitlement_with_client(
     if cancellation.is_cancelled() {
         return Err(QQMusicError::Cancelled);
     }
+    tracing::info!(
+        target: "qqmusic.entitlement",
+        svip = info.svip,
+        vip = info.identity.vip,
+        huge_vip = info.identity.huge_vip,
+        eight = info.identity.eight,
+        twelve = info.identity.twelve,
+        star = info.star,
+        ystar = info.ystar,
+        group_vip = info.identity.group_vip_flag,
+        child_vip = info.identity.child_vip,
+        exp_vip = info.identity.exp_vip,
+        cp_lover = info.identity.cp_lover_flag,
+        "normalized QQ Music entitlement flags"
+    );
     Ok(account_entitlement_from_qmapi(&info))
 }
 

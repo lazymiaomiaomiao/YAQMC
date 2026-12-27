@@ -469,6 +469,8 @@ pub(crate) fn normalize_account_entitlement(payload: &Value) -> AccountEntitleme
                 || value.get("ystar").is_some()
                 || value.pointer("/identity/vip").is_some()
                 || value.pointer("/identity/HugeVip").is_some()
+                || value.pointer("/identity/eight").is_some()
+                || value.pointer("/identity/twelve").is_some()
                 || value.pointer("/userinfo/expire").is_some()
         });
     let numeric = |pointer: &str| {
@@ -482,6 +484,8 @@ pub(crate) fn normalize_account_entitlement(payload: &Value) -> AccountEntitleme
     };
     let green_diamond = numeric("/identity/vip").unwrap_or_default() > 0
         || numeric("/identity/HugeVip").unwrap_or_default() > 0;
+    let music_pack = numeric("/identity/eight").unwrap_or_default() > 0
+        || numeric("/identity/twelve").unwrap_or_default() > 0;
     let super_vip = numeric("/svip").unwrap_or_default() > 0;
     let expires_at_ms = numeric("/userinfo/expire")
         .filter(|value| *value >= 946_684_800)
@@ -504,7 +508,7 @@ pub(crate) fn normalize_account_entitlement(payload: &Value) -> AccountEntitleme
         };
     }
 
-    let active = green_diamond || super_vip;
+    let active = green_diamond || music_pack || super_vip;
     let secondary_entitlements = [
         (
             "/identity/HugeVip",
@@ -536,7 +540,7 @@ pub(crate) fn normalize_account_entitlement(payload: &Value) -> AccountEntitleme
     AccountEntitlement {
         tier: if super_vip {
             EntitlementTier::SuperVip
-        } else if green_diamond {
+        } else if green_diamond || music_pack {
             EntitlementTier::GreenDiamond
         } else {
             EntitlementTier::Free
@@ -1326,5 +1330,43 @@ mod tests {
         assert_eq!(entitlement.tier, EntitlementTier::Free);
         assert_eq!(entitlement.membership, MembershipState::Inactive);
         assert_eq!(entitlement.expires_at_ms, None);
+    }
+
+    #[test]
+    fn music_pack_eight_and_twelve_unlock_high_and_lossless() {
+        for (field, expected_secondary) in [
+            ("eight", SecondaryEntitlement::EightPlatform),
+            ("twelve", SecondaryEntitlement::TwelvePlatform),
+        ] {
+            let mut identity = serde_json::Map::new();
+            identity.insert("vip".to_owned(), serde_json::json!(0));
+            identity.insert("HugeVip".to_owned(), serde_json::json!(0));
+            identity.insert(field.to_owned(), serde_json::json!(1));
+            let entitlement = normalize_account_entitlement(&serde_json::json!({
+                "req": {
+                    "data": {
+                        "svip": 0,
+                        "identity": identity,
+                        "userinfo": { "expire": 0 }
+                    }
+                }
+            }));
+
+            assert_eq!(entitlement.tier, EntitlementTier::GreenDiamond);
+            assert_eq!(entitlement.membership, MembershipState::Active);
+            assert_eq!(entitlement.secondary_entitlements, vec![expected_secondary]);
+            assert_eq!(
+                entitlement.permitted_qualities,
+                vec![
+                    AudioQuality::Standard,
+                    AudioQuality::High,
+                    AudioQuality::Lossless
+                ]
+            );
+            assert_eq!(
+                entitlement.observed_maximum_quality,
+                Some(AudioQuality::Lossless)
+            );
+        }
     }
 }
