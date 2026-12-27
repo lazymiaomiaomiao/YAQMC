@@ -333,6 +333,17 @@ pub enum PlaybackSourceError {
 pub trait PlaybackSourceResolver: Send + Sync {
     async fn resolve(&self, song: &Song) -> Result<ResolvedPlaybackSource, PlaybackSourceError>;
 
+    /// Resolve with an explicit quality preference for one-off consumers such
+    /// as offline downloads, without touching the user's saved quality setting.
+    /// Providers that cannot honour an override keep their default resolution.
+    async fn resolve_with_quality(
+        &self,
+        song: &Song,
+        _quality: Option<crate::AudioQualityPreference>,
+    ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+        self.resolve(song).await
+    }
+
     /// Retry an automatic or explicit selection with a strictly lower quality after
     /// its refreshed media URL is still unavailable. The returned selection must
     /// preserve the requested quality and keep account rights enforced by the

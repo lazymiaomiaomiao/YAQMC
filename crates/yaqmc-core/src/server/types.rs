@@ -610,6 +610,12 @@ pub struct TrackDownloadParams {
     pub track: crate::player::Song,
     /// Absolute output path chosen by the host-owned save dialog.
     pub path: String,
+    /// Requested audio container; omitted keeps the resolved playback format.
+    #[serde(default)]
+    pub format: Option<crate::download::DownloadAudioFormat>,
+    /// Whether an `.lrc` lyrics file should be saved next to the audio.
+    #[serde(default)]
+    pub include_lyrics: bool,
 }
 
 #[derive(Deserialize)]

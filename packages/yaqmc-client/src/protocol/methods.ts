@@ -757,7 +757,14 @@ export type MethodParams = Exhaustive<{
   preferences_set_background_from: { path: string };
   plugin_install_from: NamedRequest<PluginInstallRequest>;
   /** Download one track's decrypted audio to the path chosen by the host save dialog. */
-  download_track_to: { track: Song; path: string };
+  download_track_to: {
+    track: Song;
+    path: string;
+    /** Requested audio container; omitted keeps the resolved playback format. */
+    format?: 'mp3' | 'flac';
+    /** Also write an `.lrc` lyrics file next to the audio file. */
+    includeLyrics?: boolean;
+  };
 }>;
 
 export type MethodResult = Exhaustive<{

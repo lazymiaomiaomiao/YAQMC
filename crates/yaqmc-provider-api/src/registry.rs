@@ -370,6 +370,17 @@ impl PlaybackSourceResolver for LegacyCapabilityAdapter {
         self.provider.resolve(song).await
     }
 
+    async fn resolve_with_quality(
+        &self,
+        song: &Song,
+        quality: Option<AudioQualityPreference>,
+    ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+        if self.validate(song.clone()).is_err() {
+            return Err(PlaybackSourceError::TrackUnavailable);
+        }
+        self.provider.resolve_with_quality(song, quality).await
+    }
+
     async fn resolve_unavailable_fallback(
         &self,
         song: &Song,
@@ -1762,6 +1773,16 @@ fn validate_recommendation_batch_scope(
 impl PlaybackSourceResolver for ProviderRegistry {
     async fn resolve(&self, song: &Song) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
         self.playback_for_song(song)?.resolve(song).await
+    }
+
+    async fn resolve_with_quality(
+        &self,
+        song: &Song,
+        quality: Option<AudioQualityPreference>,
+    ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+        self.playback_for_song(song)?
+            .resolve_with_quality(song, quality)
+            .await
     }
 
     async fn resolve_unavailable_fallback(

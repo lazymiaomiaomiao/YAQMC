@@ -4,7 +4,6 @@ import { useCommentsPanelStore } from './comments-panel-store';
 import { dispatchPluginUiAction } from './plugin-runtime';
 import { usePluginUiSnapshot } from './plugin-ui';
 import { usePlayerStore } from './player-store';
-import { useSongDownloadAction } from './use-song-download-action';
 import { useSongShareActions } from './use-song-share-actions';
 import type { Song } from '../domain/music';
 import { useAddToPlaylistPicker } from '../components/AddToPlaylistPicker';
@@ -41,8 +40,9 @@ export interface SongActionsResult {
  * 各页面各写一遍而互相不一致; 上下文专有的动作通过 `leadingItems` /
  * `trailingItems` 注入.
  *
- * 菜单里没有「播放」和「收藏」: 前者点歌曲本身就是播放, 后者是红心按钮
- * (`FavoriteButton`) 的一键动作, 重复放进菜单只会让条目变得又长又难找.
+ * 菜单里没有「播放」「收藏」和「下载」: 点歌曲本身就是播放, 红心是
+ * `FavoriteButton`, 下载是独立的 `TrackDownloadButton` 图标按钮 (点击后
+ * 弹格式/歌词选项), 重复放进菜单只会让条目变得又长又难找.
  */
 export function useSongActions(track: Song, options: SongActionsOptions = {}): SongActionsResult {
   const { leadingItems = [], trailingItems = [], includeQueueAction = true } = options;
@@ -52,7 +52,6 @@ export function useSongActions(track: Song, options: SongActionsOptions = {}): S
   const pluginActions = usePluginUiSnapshot().track;
   const addToPlaylist = useAddToPlaylistPicker(track);
   const share = useSongShareActions(track);
-  const download = useSongDownloadAction(track);
 
   const items: SongActionItem[] = [...leadingItems];
   if (includeQueueAction) {
@@ -90,12 +89,6 @@ export function useSongActions(track: Song, options: SongActionsOptions = {}): S
     label: t('copySongText'),
     disabled: !share.available,
     action: () => share.copy('text'),
-  });
-  items.push({
-    id: 'download',
-    label: download.downloading ? t('downloadTrackBusy') : t('downloadTrack'),
-    disabled: !download.available || download.downloading,
-    action: () => download.download(),
   });
   for (const action of pluginActions) {
     items.push({

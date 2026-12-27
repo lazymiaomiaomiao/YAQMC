@@ -2454,10 +2454,32 @@ async fn invoke_core(
             cmd(ops::preferences_set_background_from(&core.config().paths.data_dir, path).await)
         }
         "download_track_to" => {
-            let TrackDownloadParams { track, path } = parse(&params)?;
+            let TrackDownloadParams {
+                track,
+                path,
+                format,
+                include_lyrics,
+            } = parse(&params)?;
+            let lyrics = if include_lyrics {
+                match track.provider.as_ref() {
+                    Some(reference) if reference.provider_id == "qqmusic" => core
+                        .qq_music()
+                        .lyrics(reference.track_id.clone())
+                        .await
+                        .ok()
+                        .flatten(),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let options = crate::download::TrackDownloadOptions {
+                format,
+                include_lyrics,
+            };
             cmd(core
                 .player()
-                .download_track(&track, std::path::Path::new(&path))
+                .download_track(&track, std::path::Path::new(&path), options, lyrics)
                 .await
                 .map_err(|error| error.to_string()))
         }

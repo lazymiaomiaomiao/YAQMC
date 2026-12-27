@@ -2890,3 +2890,160 @@ span.plugin-song-badges > .plugin-song-badge {
 .lyrics-scene__metadata > .plugin-song-badges {
   justify-content: inherit;
 }
+
+/* Standalone track download button and its options dialog. */
+.track-download-button {
+  flex: 0 0 auto;
+}
+
+.track-download-button[data-downloading] {
+  color: var(--accent);
+}
+
+.track-download-button__spin {
+  animation: track-download-spin 900ms linear infinite;
+}
+
+@keyframes track-download-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.download-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(5, 7, 10, 0.72);
+  isolation: isolate;
+}
+
+.download-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(420px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xl);
+  background: linear-gradient(var(--surface-raised), var(--surface-raised)) var(--bg-opaque, Canvas);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.48);
+  color: var(--text);
+}
+
+.download-dialog__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 22px 10px;
+}
+
+.download-dialog__title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.download-dialog__track {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 320px;
+}
+
+.download-dialog__close {
+  flex: 0 0 auto;
+}
+
+.download-dialog__body {
+  display: grid;
+  gap: 14px;
+  padding: 12px 22px 6px;
+  overflow-y: auto;
+}
+
+.download-dialog__fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.download-dialog__legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.download-dialog__option,
+.download-dialog__lyrics {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background var(--motion-fast);
+}
+
+.download-dialog__option:hover,
+.download-dialog__lyrics:hover {
+  border-color: var(--accent);
+}
+
+.download-dialog__option.is-selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.download-dialog__option input,
+.download-dialog__lyrics input {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+  flex: 0 0 auto;
+}
+
+.download-dialog__option-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.download-dialog__option-title {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.download-dialog__option-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.download-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 22px 18px;
+}
+
+.download-dialog__footer .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+}

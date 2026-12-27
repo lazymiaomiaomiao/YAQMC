@@ -1582,6 +1582,9 @@ export interface StatisticsExportResult {
   sessionCount: number;
 }
 
+/** Audio container requested by the download dialog. */
+export type TrackDownloadFormat = 'mp3' | 'flac';
+
 /** Result of `download_track_to`: the decrypted audio file written to disk. */
 export interface TrackDownloadResult {
   /** Absolute path of the written audio file. */
@@ -1592,6 +1595,8 @@ export interface TrackDownloadResult {
   qualityLabel: string;
   /** Number of plaintext audio bytes written. */
   bytes: number;
+  /** Absolute path of the saved `.lrc` file, when lyrics were requested and found. */
+  lyricsPath?: string;
 }
 
 export interface StatisticsClearResult {

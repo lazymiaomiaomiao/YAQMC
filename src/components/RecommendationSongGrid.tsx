@@ -5,6 +5,7 @@ import { usePlayerStore } from '../application/player-store';
 import type { Song } from '../domain/music';
 import { Artwork } from './ui/Artwork';
 import { FavoriteButton } from './FavoriteButton';
+import { TrackDownloadButton } from './TrackDownloadButton';
 import { SongActionsMenu } from './SongActionsMenu';
 import { EntityLink } from './EntityLink';
 import { IconButton } from './ui/IconButton';
@@ -130,6 +131,7 @@ export function RecommendationSongGrid({
                   <Play size={14} fill="currentColor" />
                 </IconButton>
                 <FavoriteButton track={song} iconSize={14} />
+                <TrackDownloadButton track={song} iconSize={14} />
                 <SongActionsMenu track={song} label={t('moreActions', { title: song.title })} />
               </span>
             </div>

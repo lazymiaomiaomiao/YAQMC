@@ -31,6 +31,7 @@ import { Artwork } from './ui/Artwork';
 import { TrackAccessBadge } from './TrackAccessBadge';
 import { IconButton } from './ui/IconButton';
 import { FavoriteButton } from './FavoriteButton';
+import { TrackDownloadButton } from './TrackDownloadButton';
 import { CommentsButton } from './CommentsPanel';
 import { Select, type SelectOption } from './ui/Select';
 import { PlaybackModeControl } from './PlaybackModeControl';
@@ -479,6 +480,12 @@ export function PlayerBar({ onToggleQueue, inert }: PlayerBarProps) {
               )}
             </div>
             {!compact && <FavoriteButton track={current} size="small" iconSize={15} />}
+            <TrackDownloadButton
+              track={current}
+              size="small"
+              iconSize={15}
+              className="player-bar__download"
+            />
             <SongActionsMenu
               track={current}
               label={t('moreActions', { title: current.title })}

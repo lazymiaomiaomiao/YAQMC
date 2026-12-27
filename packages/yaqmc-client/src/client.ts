@@ -115,17 +115,26 @@ export class YaqmcClient {
     projection: () => this.invoke('lyrics_surface_projection'),
     /**
      * Download one track's decrypted audio. The host save dialog picks the
-     * destination; the Core writes the file with the resolved format's
-     * extension. Returns `null` when the user cancels.
+     * destination; the Core writes the file in the requested format (`flac` by
+     * default) and optionally saves a matching `.lrc` lyrics file. Returns
+     * `null` when the user cancels.
      */
-    downloadTrack: async (track: MethodParams['download_track_to']['track']) => {
+    downloadTrack: async (
+      track: MethodParams['download_track_to']['track'],
+      options: {
+        format?: MethodParams['download_track_to']['format'];
+        includeLyrics?: boolean;
+      } = {},
+    ) => {
       if (!capabilityEnabled(this.bridge, 'fileExport')) return null;
+      const format = options.format ?? 'flac';
+      const includeLyrics = options.includeLyrics ?? false;
       const path = await this.host.dialog?.pickSave({
         kind: 'audio-file',
-        defaultPath: `${downloadFileName(track)}.flac`,
+        defaultPath: `${downloadFileName(track)}.${format}`,
       });
       if (!path) return null;
-      return this.invoke('download_track_to', { track, path });
+      return this.invoke('download_track_to', { track, path, format, includeLyrics });
     },
   };
 

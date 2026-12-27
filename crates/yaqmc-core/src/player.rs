@@ -632,18 +632,24 @@ impl PlayerService {
     /// Download the decrypted audio for `song` into `destination`.
     ///
     /// Uses the same resolver and media preparer as playback, so the download
-    /// follows the active account's entitlement and preferred quality. The
+    /// follows the active account's entitlement. `options.format` selects an
+    /// explicit MP3/FLAC tier without changing the saved playback preference;
+    /// `lyrics` is written next to the audio as `.lrc` when requested. The
     /// destination path must come from a host-owned save dialog.
     pub async fn download_track(
         &self,
         song: &Song,
         destination: &std::path::Path,
+        options: crate::download::TrackDownloadOptions,
+        lyrics: Option<yaqmc_provider_api::LyricDocument>,
     ) -> Result<crate::download::TrackDownloadResult, crate::download::DownloadError> {
         crate::download::download_track(
             self.resolver.as_ref(),
             self.preparer.as_ref(),
             song,
             destination,
+            options,
+            lyrics.as_ref(),
         )
         .await
     }

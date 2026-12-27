@@ -6,6 +6,7 @@ import { usePlayerStore } from '../application/player-store';
 import type { Song } from '../domain/music';
 import { formatDuration, joinArtistNames } from '../utils/format';
 import { FavoriteButton } from './FavoriteButton';
+import { TrackDownloadButton } from './TrackDownloadButton';
 import { ActionMenu } from './ui/ActionMenu';
 import { songActionMenuItems, useSongActions } from '../application/song-actions';
 import { useContextMenu } from './ui/use-context-menu';
@@ -266,6 +267,7 @@ function TrackRow({
               className="track-row__favorite-action"
               iconClassName="track-row__favorite"
             />
+            <TrackDownloadButton track={track} iconSize={14} className="track-row__download" />
             <ActionMenu label={t('moreActions', { title: track.title })} size="small">
               {songActionMenuItems(items)}
             </ActionMenu>

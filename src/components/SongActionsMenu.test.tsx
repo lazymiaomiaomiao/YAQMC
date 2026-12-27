@@ -77,7 +77,6 @@ describe('SongActionsMenu', () => {
       'Copy public song link',
       'Copy YAQMC link',
       'Copy song and artist',
-      'Download audio file',
     ]);
   });
 
@@ -104,7 +103,6 @@ describe('SongActionsMenu', () => {
       'Copy public song link',
       'Copy YAQMC link',
       'Copy song and artist',
-      'Download audio file',
       'Remove from queue',
     ]);
   });

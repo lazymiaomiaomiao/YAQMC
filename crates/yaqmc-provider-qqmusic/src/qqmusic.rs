@@ -2231,6 +2231,14 @@ impl QQMusicService {
 #[async_trait]
 impl PlaybackSourceResolver for QQMusicService {
     async fn resolve(&self, song: &Song) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+        self.resolve_with_quality(song, None).await
+    }
+
+    async fn resolve_with_quality(
+        &self,
+        song: &Song,
+        quality_override: Option<AudioQualityPreference>,
+    ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
         if song
             .provider
             .as_ref()
@@ -2241,7 +2249,10 @@ impl PlaybackSourceResolver for QQMusicService {
                 .provider
                 .as_ref()
                 .ok_or(PlaybackSourceError::TrackUnavailable)?;
-            let quality = self.playback_quality_for(&provider.track_id).await;
+            let quality = match quality_override {
+                Some(quality) => quality,
+                None => self.playback_quality_for(&provider.track_id).await,
+            };
             let (session, entitlement, epoch_guard) = self
                 .playback_context()
                 .await

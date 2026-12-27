@@ -4,18 +4,24 @@
 //! a source for the current account, the media preparer downloads the (possibly
 //! encrypted) bytes into the cache, and [`open_playback_stream`] yields the
 //! already decrypted audio stream. This module only copies that stream into a
-//! user-selected file.
+//! user-selected file, optionally next to an `.lrc` lyrics file.
 //!
 //! Only sources the active account is entitled to are accepted. Preview-only
 //! sources and protected HLS streams are rejected; nothing here bypasses the
-//! provider's entitlement checks.
+//! provider's entitlement checks. The requested audio format is honoured by
+//! asking the provider's resolver for the matching quality tier (MP3: 320 kbps
+//! then 128 kbps; FLAC: lossless) and by rejecting a resolved source whose real
+//! format differs from the requested one.
 
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use yaqmc_provider_api::{
+    AudioFormat, AudioQualityPreference, LyricDocument, LyricSyncMode,
+};
 
 use crate::audio::{
     open_playback_stream, AudioEngineError, PlaybackStreamLocation, PreparedPlaybackLocation,
@@ -27,6 +33,31 @@ use crate::player::Song;
 /// below this; the cap only protects against runaway streams.
 pub const DOWNLOAD_MAX_BYTES: u64 = 512 * 1024 * 1024;
 const COPY_BUFFER_BYTES: usize = 256 * 1024;
+
+/// Audio container the user asked to save.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DownloadAudioFormat {
+    Flac,
+    Mp3,
+}
+
+impl DownloadAudioFormat {
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Flac => "flac",
+            Self::Mp3 => "mp3",
+        }
+    }
+}
+
+/// Per-download options chosen in the renderer dialog.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TrackDownloadOptions {
+    /// `None` keeps the currently resolved playback source (legacy behaviour).
+    pub format: Option<DownloadAudioFormat>,
+    pub include_lyrics: bool,
+}
 
 /// Result of a completed track download.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -40,6 +71,10 @@ pub struct TrackDownloadResult {
     pub quality_label: String,
     /// Number of plaintext audio bytes written.
     pub bytes: u64,
+    /// Absolute path of the written `.lrc` file, when lyrics were requested
+    /// and available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lyrics_path: Option<String>,
 }
 
 #[derive(Debug, Error)]
@@ -50,6 +85,8 @@ pub enum DownloadError {
     PreviewUnavailable,
     #[error("this track's protected stream cannot be downloaded")]
     ProtectedStream,
+    #[error("this track has no downloadable {0} source")]
+    FormatUnavailable(&'static str),
     #[error("the destination path is invalid: {0}")]
     InvalidDestination(&'static str),
     #[error("the downloaded audio exceeded the size limit")]
@@ -80,16 +117,19 @@ impl From<AudioEngineError> for DownloadError {
 /// The file is written to a sibling temporary file first and only moved into
 /// place after the whole stream has been copied, so a failed download never
 /// leaves a truncated audio file behind. An existing file at `destination` is
-/// replaced.
+/// replaced. When `options.include_lyrics` is set and `lyrics` is present, an
+/// `.lrc` file with the same base name is written next to the audio file.
 pub async fn download_track(
     resolver: &dyn PlaybackSourceResolver,
     preparer: &dyn MediaPreparer,
     song: &Song,
     destination: &Path,
+    options: TrackDownloadOptions,
+    lyrics: Option<&LyricDocument>,
 ) -> Result<TrackDownloadResult, DownloadError> {
     validate_destination(destination)?;
 
-    let source = resolver.resolve(song).await?;
+    let source = resolve_for_download(resolver, song, options.format).await?;
     if source.is_preview || source.selection.preview {
         return Err(DownloadError::PreviewUnavailable);
     }
@@ -105,8 +145,18 @@ pub async fn download_track(
     ) {
         return Err(DownloadError::ProtectedStream);
     }
-
     let format = prepared.format;
+    if let Some(expected) = options.format {
+        let actual = match format {
+            AudioFormat::Flac => Some(DownloadAudioFormat::Flac),
+            AudioFormat::Mp3 => Some(DownloadAudioFormat::Mp3),
+            AudioFormat::Aac | AudioFormat::Wav => None,
+        };
+        if actual != Some(expected) {
+            return Err(DownloadError::FormatUnavailable(expected.extension()));
+        }
+    }
+
     let quality_label = if source_quality_label.trim().is_empty() {
         format.as_str().to_owned()
     } else {
@@ -150,12 +200,168 @@ pub async fn download_track(
         return Err(error);
     }
 
+    let mut lyrics_path = None;
+    if options.include_lyrics {
+        if let Some(document) = lyrics {
+            let lrc_destination = destination.with_extension("lrc");
+            match write_lrc_file(&lrc_destination, &render_lrc(song, document)) {
+                Ok(()) => lyrics_path = Some(lrc_destination.to_string_lossy().into_owned()),
+                Err(error) => {
+                    tracing::warn!(
+                        target: "download",
+                        error = %error,
+                        "the audio file was saved but the lyrics file could not be written"
+                    );
+                }
+            }
+        }
+    }
+
     Ok(TrackDownloadResult {
         path: destination.to_string_lossy().into_owned(),
         format: format.extension().to_owned(),
         quality_label,
         bytes,
+        lyrics_path,
     })
+}
+
+async fn resolve_for_download(
+    resolver: &dyn PlaybackSourceResolver,
+    song: &Song,
+    format: Option<DownloadAudioFormat>,
+) -> Result<yaqmc_provider_api::ResolvedPlaybackSource, DownloadError> {
+    match format {
+        None => Ok(resolver.resolve(song).await?),
+        Some(DownloadAudioFormat::Flac) => resolver
+            .resolve_with_quality(song, Some(AudioQualityPreference::Lossless))
+            .await
+            .map_err(|error| match error {
+                PlaybackSourceError::EntitlementInsufficient
+                | PlaybackSourceError::MembershipRequired
+                | PlaybackSourceError::PurchaseRequired
+                | PlaybackSourceError::UrlUnavailable
+                | PlaybackSourceError::ProviderFailure
+                | PlaybackSourceError::DecoderUnsupported => {
+                    DownloadError::FormatUnavailable("flac")
+                }
+                other => DownloadError::Source(other),
+            }),
+        Some(DownloadAudioFormat::Mp3) => {
+            match resolver
+                .resolve_with_quality(song, Some(AudioQualityPreference::High))
+                .await
+            {
+                Ok(source) => Ok(source),
+                Err(_) => resolver
+                    .resolve_with_quality(song, Some(AudioQualityPreference::Standard))
+                    .await
+                    .map_err(|error| match error {
+                        PlaybackSourceError::EntitlementInsufficient
+                        | PlaybackSourceError::MembershipRequired
+                        | PlaybackSourceError::PurchaseRequired
+                        | PlaybackSourceError::UrlUnavailable
+                        | PlaybackSourceError::ProviderFailure
+                        | PlaybackSourceError::DecoderUnsupported => {
+                            DownloadError::FormatUnavailable("mp3")
+                        }
+                        other => DownloadError::Source(other),
+                    }),
+            }
+        }
+    }
+}
+
+/// Render a provider lyric document as a standard LRC file (UTF-8 with BOM).
+///
+/// Line-level timestamps become `[mm:ss.xx]` tags; translations, when present,
+/// are emitted on the following line with the same timestamp. Unsynchronized
+/// lyrics keep their plain text lines after the metadata header.
+pub fn render_lrc(song: &Song, document: &LyricDocument) -> String {
+    let mut output = String::new();
+    output.push('\u{feff}');
+    output.push_str(&format!(
+        "[ti:{}]\n",
+        sanitize_metadata(&song.title)
+    ));
+    let artists = song
+        .artists
+        .iter()
+        .map(|artist| artist.name.as_str())
+        .collect::<Vec<_>>()
+        .join("/");
+    if !artists.trim().is_empty() {
+        output.push_str(&format!("[ar:{}]\n", sanitize_metadata(&artists)));
+    }
+    if !song.album.title.trim().is_empty() {
+        output.push_str(&format!(
+            "[al:{}]\n",
+            sanitize_metadata(&song.album.title)
+        ));
+    }
+
+    let synced = document.sync_mode != LyricSyncMode::Unsynchronized;
+    let offset_ms = document.metadata.offset_ms;
+    for line in &document.lines {
+        let text = line.text.trim_end_matches(['\r', '\n']);
+        let Some(start_ms) = line.start_ms.filter(|_| synced) else {
+            if !text.trim().is_empty() {
+                output.push_str(&sanitize_metadata(text));
+                output.push('\n');
+            }
+            continue;
+        };
+        let time_ms = shift_offset(start_ms, offset_ms);
+        let timestamp = format_lrc_time(time_ms);
+        output.push_str(&format!("[{timestamp}]{text}\n"));
+        if let Some(translation) = line
+            .translation
+            .as_deref()
+            .map(sanitize_metadata)
+            .filter(|value| !value.trim().is_empty())
+        {
+            output.push_str(&format!("[{timestamp}]{translation}\n"));
+        }
+    }
+    output
+}
+
+fn sanitize_metadata(value: &str) -> String {
+    value
+        .replace(['\r', '\n'], " ")
+        .trim()
+        .to_owned()
+}
+
+fn shift_offset(start_ms: u64, offset_ms: i64) -> u64 {
+    if offset_ms >= 0 {
+        start_ms.saturating_add(offset_ms as u64)
+    } else {
+        start_ms.saturating_sub(offset_ms.unsigned_abs())
+    }
+}
+
+fn format_lrc_time(ms: u64) -> String {
+    let total_seconds = ms / 1_000;
+    let minutes = total_seconds / 60;
+    let seconds = total_seconds % 60;
+    let centiseconds = (ms % 1_000) / 10;
+    format!("{minutes:02}:{seconds:02}.{centiseconds:02}")
+}
+
+fn write_lrc_file(destination: &Path, content: &str) -> Result<(), DownloadError> {
+    let temp_path = temporary_path(destination);
+    let result = (|| -> Result<(), DownloadError> {
+        let mut output = File::create(&temp_path)?;
+        output.write_all(content.as_bytes())?;
+        output.sync_all()?;
+        drop(output);
+        replace_file(&temp_path, destination)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+    }
+    result
 }
 
 fn validate_destination(destination: &Path) -> Result<(), DownloadError> {
@@ -263,18 +469,46 @@ mod tests {
     use super::*;
     use crate::audio::PreparedPlaybackSource;
     use async_trait::async_trait;
+    use std::sync::Mutex;
     use yaqmc_provider_api::{
-        AudioFormat, AudioQuality, AudioQualityPreference, PlaybackEpochGuard, PlaybackLocation,
+        AudioQuality, LyricLine, LyricMetadata, PlaybackEpochGuard, PlaybackLocation,
         PlaybackSourceSelection, ResolvedPlaybackSource,
     };
 
     struct StaticResolver {
         source: ResolvedPlaybackSource,
+        qualities: Mutex<Vec<Option<AudioQualityPreference>>>,
+    }
+
+    impl StaticResolver {
+        fn new(source: ResolvedPlaybackSource) -> Self {
+            Self {
+                source,
+                qualities: Mutex::new(Vec::new()),
+            }
+        }
+
+        fn seen(&self) -> Vec<Option<AudioQualityPreference>> {
+            self.qualities.lock().expect("lock").clone()
+        }
     }
 
     #[async_trait]
     impl PlaybackSourceResolver for StaticResolver {
         async fn resolve(&self, _song: &Song) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+            self.qualities.lock().expect("lock").push(None);
+            Ok(self.source.clone())
+        }
+
+        async fn resolve_with_quality(
+            &self,
+            _song: &Song,
+            quality: Option<AudioQualityPreference>,
+        ) -> Result<ResolvedPlaybackSource, PlaybackSourceError> {
+            self.qualities.lock().expect("lock").push(quality);
+            if quality == Some(AudioQualityPreference::High) {
+                return Err(PlaybackSourceError::UrlExpired);
+            }
             Ok(self.source.clone())
         }
     }
@@ -323,14 +557,19 @@ mod tests {
 
     fn resolved_source(
         location: PlaybackLocation,
+        format: AudioFormat,
         bytes: usize,
         is_preview: bool,
     ) -> ResolvedPlaybackSource {
         ResolvedPlaybackSource {
             cache_key: "download-test".to_owned(),
             location,
-            format: AudioFormat::Flac,
-            mime_type: Some("audio/flac".to_owned()),
+            format,
+            mime_type: Some(match format {
+                AudioFormat::Flac => "audio/flac".to_owned(),
+                AudioFormat::Mp3 => "audio/mpeg".to_owned(),
+                _ => "application/octet-stream".to_owned(),
+            }),
             quality_label: "SQ".to_owned(),
             bitrate_kbps: None,
             sample_rate_hz: None,
@@ -358,6 +597,32 @@ mod tests {
         bytes
     }
 
+    fn mp3_bytes() -> Vec<u8> {
+        let mut bytes = b"ID3".to_vec();
+        bytes.extend(std::iter::repeat_n(0x33_u8, 16 * 1024));
+        bytes
+    }
+
+    fn sample_lyrics() -> LyricDocument {
+        serde_json::from_value(serde_json::json!({
+            "songId": "track-0",
+            "syncMode": "line",
+            "metadata": { "sourceLabel": "test", "offsetMs": 0 },
+            "lines": [
+                { "id": "l1", "startMs": 1500, "endMs": 5000, "text": "First line", "translation": "第一行" },
+                { "id": "l2", "startMs": 61040, "endMs": 65000, "text": "Second line" }
+            ]
+        }))
+        .expect("sample lyrics")
+    }
+
+    fn options(format: Option<DownloadAudioFormat>, include_lyrics: bool) -> TrackDownloadOptions {
+        TrackDownloadOptions {
+            format,
+            include_lyrics,
+        }
+    }
+
     #[tokio::test]
     async fn copies_local_source_and_reports_result() {
         let directory = tempfile::tempdir().expect("temp dir");
@@ -367,22 +632,29 @@ mod tests {
         let destination = directory.path().join("Artist - track-0.flac");
         std::fs::write(&destination, b"stale").expect("write stale destination");
 
-        let resolver = StaticResolver {
-            source: resolved_source(
-                PlaybackLocation::Local(source_path),
-                audio.len(),
-                false,
-            ),
-        };
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Flac,
+            audio.len(),
+            false,
+        ));
         let preparer = LocalPreparer;
 
-        let result = download_track(&resolver, &preparer, &sample_song(), &destination)
-            .await
-            .expect("download");
+        let result = download_track(
+            &resolver,
+            &preparer,
+            &sample_song(),
+            &destination,
+            options(None, false),
+            None,
+        )
+        .await
+        .expect("download");
 
         assert_eq!(result.bytes, audio.len() as u64);
         assert_eq!(result.format, "flac");
         assert_eq!(result.quality_label, "SQ");
+        assert_eq!(result.lyrics_path, None);
         assert_eq!(result.path, destination.to_string_lossy().into_owned());
         assert_eq!(std::fs::read(&destination).expect("read output"), audio);
         assert!(
@@ -403,14 +675,24 @@ mod tests {
         let source_path = directory.path().join("preview.flac");
         std::fs::write(&source_path, flac_bytes()).expect("write source");
         let destination = directory.path().join("preview-out.flac");
-        let resolver = StaticResolver {
-            source: resolved_source(PlaybackLocation::Local(source_path), 16, true),
-        };
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Flac,
+            16,
+            true,
+        ));
         let preparer = LocalPreparer;
 
-        let error = download_track(&resolver, &preparer, &sample_song(), &destination)
-            .await
-            .expect_err("preview must be rejected");
+        let error = download_track(
+            &resolver,
+            &preparer,
+            &sample_song(),
+            &destination,
+            options(Some(DownloadAudioFormat::Flac), false),
+            None,
+        )
+        .await
+        .expect_err("preview must be rejected");
         assert!(matches!(error, DownloadError::PreviewUnavailable));
         assert!(!destination.exists());
     }
@@ -418,22 +700,209 @@ mod tests {
     #[tokio::test]
     async fn rejects_relative_destination() {
         let directory = tempfile::tempdir().expect("temp dir");
-        let resolver = StaticResolver {
-            source: resolved_source(
-                PlaybackLocation::Local(directory.path().join("a.flac")),
-                16,
-                false,
-            ),
-        };
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(directory.path().join("a.flac")),
+            AudioFormat::Flac,
+            16,
+            false,
+        ));
         let preparer = LocalPreparer;
         let error = download_track(
             &resolver,
             &preparer,
             &sample_song(),
             Path::new("relative.flac"),
+            options(None, false),
+            None,
         )
         .await
         .expect_err("relative path must be rejected");
         assert!(matches!(error, DownloadError::InvalidDestination(_)));
+    }
+
+    #[tokio::test]
+    async fn flac_request_asks_for_lossless_and_writes_flac() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("lossless.flac");
+        let audio = flac_bytes();
+        std::fs::write(&source_path, &audio).expect("write source");
+        let destination = directory.path().join("lossless-save.flac");
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Flac,
+            audio.len(),
+            false,
+        ));
+
+        let result = download_track(
+            &resolver,
+            &LocalPreparer,
+            &sample_song(),
+            &destination,
+            options(Some(DownloadAudioFormat::Flac), false),
+            None,
+        )
+        .await
+        .expect("flac download");
+
+        assert_eq!(
+            resolver.seen(),
+            vec![Some(AudioQualityPreference::Lossless)]
+        );
+        assert_eq!(result.format, "flac");
+    }
+
+    #[tokio::test]
+    async fn mp3_request_falls_back_from_high_to_standard_and_writes_mp3() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("standard.mp3");
+        let audio = mp3_bytes();
+        std::fs::write(&source_path, &audio).expect("write source");
+        let destination = directory.path().join("Artist - track-0.flac");
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Mp3,
+            audio.len(),
+            false,
+        ));
+
+        let result = download_track(
+            &resolver,
+            &LocalPreparer,
+            &sample_song(),
+            &destination,
+            options(Some(DownloadAudioFormat::Mp3), false),
+            None,
+        )
+        .await
+        .expect("mp3 download");
+
+        assert_eq!(
+            resolver.seen(),
+            vec![
+                Some(AudioQualityPreference::High),
+                Some(AudioQualityPreference::Standard),
+            ]
+        );
+        assert_eq!(result.format, "mp3");
+        assert!(result.path.ends_with("Artist - track-0.mp3"));
+        assert!(directory.path().join("Artist - track-0.mp3").is_file());
+        assert_eq!(
+            std::fs::read(directory.path().join("Artist - track-0.mp3")).expect("read output"),
+            audio
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_a_source_whose_format_does_not_match_the_request() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("only-lossless.flac");
+        let audio = flac_bytes();
+        std::fs::write(&source_path, &audio).expect("write source");
+        let destination = directory.path().join("wanted-mp3.mp3");
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Flac,
+            audio.len(),
+            false,
+        ));
+
+        let error = download_track(
+            &resolver,
+            &LocalPreparer,
+            &sample_song(),
+            &destination,
+            options(Some(DownloadAudioFormat::Mp3), false),
+            None,
+        )
+        .await
+        .expect_err("format mismatch must be rejected");
+        assert!(matches!(error, DownloadError::FormatUnavailable("mp3")));
+        assert!(!destination.exists());
+    }
+
+    #[tokio::test]
+    async fn writes_lrc_next_to_audio_when_lyrics_are_requested() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("cached.flac");
+        let audio = flac_bytes();
+        std::fs::write(&source_path, &audio).expect("write source");
+        let destination = directory.path().join("Artist - track-0.flac");
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Flac,
+            audio.len(),
+            false,
+        ));
+        let lyrics = sample_lyrics();
+
+        let result = download_track(
+            &resolver,
+            &LocalPreparer,
+            &sample_song(),
+            &destination,
+            options(Some(DownloadAudioFormat::Flac), true),
+            Some(&lyrics),
+        )
+        .await
+        .expect("download with lyrics");
+
+        let lrc_path = directory.path().join("Artist - track-0.lrc");
+        assert_eq!(
+            result.lyrics_path,
+            Some(lrc_path.to_string_lossy().into_owned())
+        );
+        let written = std::fs::read_to_string(&lrc_path).expect("read lrc");
+        assert!(written.contains("[ti:track-0]"));
+        assert!(written.contains("[ar:Artist]"));
+        assert!(written.contains("[al:Album]"));
+        assert!(written.contains("[00:01.50]First line"));
+        assert!(written.contains("[00:01.50]第一行"));
+        assert!(written.contains("[01:01.04]Second line"));
+    }
+
+    #[tokio::test]
+    async fn omits_lrc_when_requested_but_unavailable() {
+        let directory = tempfile::tempdir().expect("temp dir");
+        let source_path = directory.path().join("cached.flac");
+        let audio = flac_bytes();
+        std::fs::write(&source_path, &audio).expect("write source");
+        let destination = directory.path().join("no-lyrics.flac");
+        let resolver = StaticResolver::new(resolved_source(
+            PlaybackLocation::Local(source_path),
+            AudioFormat::Flac,
+            audio.len(),
+            false,
+        ));
+
+        let result = download_track(
+            &resolver,
+            &LocalPreparer,
+            &sample_song(),
+            &destination,
+            options(Some(DownloadAudioFormat::Flac), true),
+            None,
+        )
+        .await
+        .expect("download without lyrics");
+
+        assert_eq!(result.lyrics_path, None);
+        assert!(!directory.path().join("no-lyrics.lrc").exists());
+    }
+
+    #[test]
+    fn renders_unsynchronized_lyrics_and_metadata() {
+        let document: LyricDocument = serde_json::from_value(serde_json::json!({
+            "songId": "track-0",
+            "syncMode": "unsynchronized",
+            "metadata": { "sourceLabel": "test", "offsetMs": 0 },
+            "lines": [
+                { "id": "l1", "startMs": null, "endMs": null, "text": "Plain line" }
+            ]
+        }))
+        .expect("unsynced lyrics");
+        let rendered = render_lrc(&sample_song(), &document);
+        assert!(rendered.contains("[ti:track-0]"));
+        assert!(rendered.contains("\nPlain line\n"));
     }
 }

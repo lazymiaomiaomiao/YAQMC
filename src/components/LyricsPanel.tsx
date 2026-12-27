@@ -35,6 +35,7 @@ import { IconButton } from './ui/IconButton';
 import { LyricExcerptDialog } from './LyricExcerptDialog';
 import { selectLyricCursor } from '../application/lyrics-timing';
 import { FavoriteButton } from './FavoriteButton';
+import { TrackDownloadButton } from './TrackDownloadButton';
 import { SongActionsMenu } from './SongActionsMenu';
 import { useTranslation } from 'react-i18next';
 import { usePreferencesStore } from '../application/preferences';
@@ -574,6 +575,9 @@ function LyricsPanelStage({
             iconSize={18}
             available={favoriteAvailable}
           />
+        )}
+        {currentTrack && (
+          <TrackDownloadButton track={currentTrack} size="large" iconSize={18} />
         )}
         {currentTrack && (
           <SongActionsMenu

@@ -7,6 +7,7 @@ import { formatDuration } from '../utils/format';
 import { EntityLink } from '../components/EntityLink';
 import { Artwork } from '../components/ui/Artwork';
 import { FavoriteButton } from '../components/FavoriteButton';
+import { TrackDownloadButton } from '../components/TrackDownloadButton';
 import { SongActionsMenu } from '../components/SongActionsMenu';
 import { PluginSongBadges } from '../components/PluginSongBadges';
 import { CommentsButton } from '../components/CommentsPanel';
@@ -63,6 +64,12 @@ export function SongPage({ song }: { song: Song }) {
               {t('play')}
             </button>
             <FavoriteButton track={song} size="medium" iconSize={18} />
+            <TrackDownloadButton
+              track={song}
+              size="medium"
+              iconSize={18}
+              className="detail-hero__icon-action"
+            />
             <SongActionsMenu
               track={song}
               label={t('more')}

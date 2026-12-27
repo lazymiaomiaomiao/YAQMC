@@ -14,6 +14,7 @@ import type { Song } from '../domain/music';
 import { formatDuration } from '../utils/format';
 import { Artwork } from './ui/Artwork';
 import { FavoriteButton } from './FavoriteButton';
+import { TrackDownloadButton } from './TrackDownloadButton';
 import { SongActionsMenu } from './SongActionsMenu';
 import { IconButton } from './ui/IconButton';
 import { useTranslation } from 'react-i18next';
@@ -275,6 +276,7 @@ function OpenQueuePanel() {
                 )}
               </div>
               <FavoriteButton track={current.track} iconSize={14} />
+              <TrackDownloadButton track={current.track} iconSize={14} />
               <QueueNowPlayingMenu track={current.track} />
             </div>
           </section>
@@ -378,6 +380,7 @@ function OpenQueuePanel() {
                       iconSize={13}
                       className="queue-row__favorite"
                     />
+                    <TrackDownloadButton track={entry.track} iconSize={13} />
                     <QueueEntryOverflow
                       entry={entry}
                       onPlayNow={() => playQueueEntry(entry.id)}
