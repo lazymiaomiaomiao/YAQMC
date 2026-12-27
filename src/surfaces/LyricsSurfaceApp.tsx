@@ -492,6 +492,7 @@ function SurfaceControls({
       >
         <SkipForward size={14} fill="currentColor" />
       </IconButton>
+      <span className="lyrics-surface__divider" aria-hidden="true" />
       {kind === 'desktop' && onToggleStyle && (
         <IconButton
           label={surfaces('quickStyle')}
