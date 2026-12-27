@@ -754,16 +754,25 @@ function hostWindowChrome(webContentsId: number): HostWindowChrome | undefined {
       window.minimize();
     },
     toggleMaximize: () => {
-      if (window.isMaximized()) {
-        window.unmaximize();
+      if (window.isFullScreen()) {
+        window.setFullScreen(false);
+        if (window.isMaximized()) {
+          window.unmaximize();
+        }
       } else {
-        window.maximize();
+        if (window.isMaximized()) {
+          window.unmaximize();
+        }
+        window.setFullScreen(true);
       }
     },
     close: () => {
       window.close();
     },
     setFullscreen: (enabled) => {
+      if (enabled && window.isMaximized()) {
+        window.unmaximize();
+      }
       window.setFullScreen(enabled);
     },
   };
@@ -1103,6 +1112,7 @@ function createMainWindow(root: string): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
+    fullscreenable: true,
     show: !(__YAQMC_QA_BUILD__ && smoke),
     backgroundColor: '#11120f',
     // macOS keeps its native traffic lights over the app chrome; elsewhere YAQMC draws its own.

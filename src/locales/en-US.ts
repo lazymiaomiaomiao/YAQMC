@@ -1155,6 +1155,13 @@ export const enUS = {
       widthRegular: 'Regular',
       widthWide: 'Wide',
       resetPosition: 'Reset position',
+      quickStyle: 'Lyric style',
+      decreaseFontSize: 'Decrease font size',
+      increaseFontSize: 'Increase font size',
+      toggleLineMode: 'Toggle single or double line',
+      cycleAlignment: 'Change text alignment',
+      toggleBackground: 'Toggle lyrics background',
+      styleColorPreset: 'Color preset: {{name}}',
     },
     plugins: {
       updates: pluginUpdates,

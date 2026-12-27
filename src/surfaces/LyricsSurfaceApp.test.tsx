@@ -253,6 +253,39 @@ describe('Desktop Lyrics interaction presentation', () => {
     expect(container.querySelector('.yaqmc-drag')).toBeNull();
   });
 
+  it('opens the quick style bar on click, updates preferences, and collapses on second click or blur', () => {
+    const { container } = render(<DesktopSurface {...props('desktop')} />);
+    const surface = container.querySelector('.lyrics-surface--desktop')!;
+    const content = container.querySelector('.desktop-lyrics__content')!;
+
+    expect(container.querySelector('.lyrics-surface__style-bar')).toBeNull();
+    fireEvent.click(content);
+    expect(surface).toHaveAttribute('data-interaction-state', 'visible-interactive-hover');
+    expect(container.querySelector('.lyrics-surface__style-bar')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Color preset: Green' }));
+    expect(usePreferencesStore.getState().surfaces.desktop.primaryColor).toBe('#1ECE9A');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Increase font size' }));
+    expect(usePreferencesStore.getState().surfaces.desktop.fontSize).toBe(32);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle single or double line' }));
+    expect(usePreferencesStore.getState().surfaces.desktop.lineMode).toBe('single');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Toggle lyrics background' }));
+    expect(usePreferencesStore.getState().surfaces.desktop.backgroundOpacity).toBe(55);
+
+    fireEvent.click(content);
+    expect(container.querySelector('.lyrics-surface__style-bar')).toBeNull();
+
+    fireEvent.click(content);
+    expect(container.querySelector('.lyrics-surface__style-bar')).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    expect(container.querySelector('.lyrics-surface__style-bar')).toBeNull();
+  });
+
   it('does not remount controls after a stale interactive hydrate while locked', () => {
     usePreferencesStore.setState({
       ...defaultPreferences,

@@ -1,6 +1,11 @@
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Contrast,
   GripHorizontal,
   Lock,
+  Palette,
   Pause,
   Play,
   Settings2,
@@ -317,12 +322,142 @@ function SurfaceLine({
   );
 }
 
+const DESKTOP_STYLE_PRESETS = [
+  { id: 'white', label: 'White', primaryColor: '#FFFFFF', secondaryColor: '#C7CBC2' },
+  { id: 'qq-green', label: 'Green', primaryColor: '#1ECE9A', secondaryColor: '#BFEFE0' },
+  { id: 'sky-blue', label: 'Blue', primaryColor: '#5CC8FF', secondaryColor: '#C6EAFF' },
+  { id: 'warm-gold', label: 'Gold', primaryColor: '#FFD166', secondaryColor: '#F7E3B5' },
+  { id: 'sakura-pink', label: 'Pink', primaryColor: '#FF8FAB', secondaryColor: '#FFD6E0' },
+  { id: 'lilac', label: 'Violet', primaryColor: '#C792EA', secondaryColor: '#E5D0F5' },
+] as const;
+
+function DesktopStyleBar({ settings }: { settings: LyricSurfaceSettings }) {
+  const { t: surfaces } = useTranslation('settings', { keyPrefix: 'surfaces' });
+  const updateSurface = usePreferencesStore((state) => state.updateSurface);
+
+  const changeFontSize = (delta: number) => {
+    const fontSize = Math.max(18, Math.min(56, Math.round(settings.fontSize) + delta));
+    const secondaryFontSize = Math.max(10, Math.min(28, Math.round(fontSize * 52) / 100));
+    updateSurface('desktop', { fontSize, secondaryFontSize });
+  };
+
+  const toggleLineMode = () => {
+    updateSurface('desktop', {
+      lineMode: settings.lineMode === 'single' ? 'double' : 'single',
+    });
+  };
+
+  const cycleAlignment = () => {
+    const next =
+      settings.alignment === 'left'
+        ? 'center'
+        : settings.alignment === 'center'
+          ? 'right'
+          : 'left';
+    updateSurface('desktop', { alignment: next });
+  };
+
+  const toggleBackground = () => {
+    const next =
+      settings.backgroundOpacity === 0 ? 55 : settings.backgroundOpacity < 75 ? 82 : 0;
+    updateSurface('desktop', { backgroundOpacity: next });
+  };
+
+  const AlignmentIcon =
+    settings.alignment === 'left'
+      ? AlignLeft
+      : settings.alignment === 'right'
+        ? AlignRight
+        : AlignCenter;
+
+  return (
+    <div
+      className="lyrics-surface__style-bar yaqmc-no-drag"
+      role="toolbar"
+      aria-label={surfaces('quickStyle')}
+    >
+      {DESKTOP_STYLE_PRESETS.map((preset) => {
+        const active = settings.primaryColor.toUpperCase() === preset.primaryColor;
+        return (
+          <button
+            key={preset.id}
+            type="button"
+            className="lyrics-surface__swatch yaqmc-no-drag"
+            style={{ backgroundColor: preset.primaryColor }}
+            aria-label={surfaces('styleColorPreset', { name: preset.label })}
+            aria-pressed={active}
+            data-active={active || undefined}
+            onClick={() =>
+              updateSurface('desktop', {
+                primaryColor: preset.primaryColor,
+                secondaryColor: preset.secondaryColor,
+              })
+            }
+          />
+        );
+      })}
+      <span className="lyrics-surface__divider" aria-hidden="true" />
+      <button
+        type="button"
+        className="lyrics-surface__style-btn yaqmc-no-drag"
+        aria-label={surfaces('decreaseFontSize')}
+        title={surfaces('decreaseFontSize')}
+        onClick={() => changeFontSize(-2)}
+      >
+        A-
+      </button>
+      <button
+        type="button"
+        className="lyrics-surface__style-btn yaqmc-no-drag"
+        aria-label={surfaces('increaseFontSize')}
+        title={surfaces('increaseFontSize')}
+        onClick={() => changeFontSize(2)}
+      >
+        A+
+      </button>
+      <button
+        type="button"
+        className="lyrics-surface__style-btn yaqmc-no-drag"
+        aria-label={surfaces('toggleLineMode')}
+        title={surfaces('toggleLineMode')}
+        data-active={settings.lineMode === 'double' || undefined}
+        onClick={toggleLineMode}
+      >
+        {settings.lineMode === 'double' ? '2L' : '1L'}
+      </button>
+      <button
+        type="button"
+        className="lyrics-surface__style-btn yaqmc-no-drag"
+        aria-label={surfaces('cycleAlignment')}
+        title={surfaces('cycleAlignment')}
+        onClick={cycleAlignment}
+      >
+        <AlignmentIcon size={13} />
+      </button>
+      <button
+        type="button"
+        className="lyrics-surface__style-btn yaqmc-no-drag"
+        aria-label={surfaces('toggleBackground')}
+        title={surfaces('toggleBackground')}
+        data-active={settings.backgroundOpacity > 0 || undefined}
+        onClick={toggleBackground}
+      >
+        <Contrast size={13} />
+      </button>
+    </div>
+  );
+}
+
 function SurfaceControls({
   kind,
   projection,
+  styleOpen,
+  onToggleStyle,
 }: {
   kind: SurfaceKind;
   projection: TimedProjection | null;
+  styleOpen?: boolean;
+  onToggleStyle?: () => void;
 }) {
   const { t } = useTranslation('player');
   const { t: navigation } = useTranslation('navigation');
@@ -357,6 +492,17 @@ function SurfaceControls({
       >
         <SkipForward size={14} fill="currentColor" />
       </IconButton>
+      {kind === 'desktop' && onToggleStyle && (
+        <IconButton
+          label={surfaces('quickStyle')}
+          size="small"
+          className="yaqmc-no-drag"
+          aria-pressed={styleOpen}
+          onClick={onToggleStyle}
+        >
+          <Palette size={14} />
+        </IconButton>
+      )}
       <IconButton
         label={surfaces('lock')}
         size="small"
@@ -376,7 +522,7 @@ function SurfaceControls({
       <IconButton
         label={common('close')}
         size="small"
-        className="yaqmc-no-drag"
+        className="lyrics-surface__close yaqmc-no-drag"
         onClick={() => void closeLyricsSurface(kind)}
       >
         <X size={14} />
@@ -395,8 +541,45 @@ export function DesktopSurface(props: SurfaceProps) {
   const interactive = settings.interaction === 'interactive';
   const rootRef = useRef<HTMLElement | null>(null);
   const hover = useSurfaceHover(interactive, rootRef);
-  const interactionState = visibleSurfaceInteractionState(settings.interaction, hover.hovered);
+  const [pinned, setPinned] = useState(false);
+  const [styleOpen, setStyleOpen] = useState(false);
+
+  useEffect(() => {
+    if (!interactive) return;
+    const collapse = () => {
+      setPinned(false);
+      setStyleOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') collapse();
+    };
+    window.addEventListener('blur', collapse);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('blur', collapse);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [interactive]);
+
+  const controlsVisible = hover.hovered || (interactive && (pinned || styleOpen));
+  const interactionState = visibleSurfaceInteractionState(settings.interaction, controlsVisible);
   const line = current ?? projection?.value.currentLine ?? null;
+
+  const handleSurfaceClick = (event: { target: EventTarget | null }) => {
+    if (!interactive) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest('.lyrics-surface__controls, .lyrics-surface__style-bar, button, .yaqmc-drag')) {
+      return;
+    }
+    if (pinned && styleOpen) {
+      setPinned(false);
+      setStyleOpen(false);
+    } else {
+      setPinned(true);
+      setStyleOpen(true);
+    }
+  };
+
   return (
     <section
       ref={rootRef}
@@ -406,12 +589,26 @@ export function DesktopSurface(props: SurfaceProps) {
           : 'lyrics-surface lyrics-surface--desktop'
       }
       data-interaction-state={interactionState}
+      data-style-open={(interactive && styleOpen) || undefined}
       data-presentation-background={settings.backgroundOpacity > 0 || undefined}
       onPointerEnter={hover.onPointerEnter}
       onPointerMove={hover.onPointerMove}
       onPointerLeave={hover.onPointerLeave}
+      onClick={handleSurfaceClick}
     >
-      {interactive && <SurfaceControls kind="desktop" projection={projection} />}
+      {interactive && (
+        <SurfaceControls
+          kind="desktop"
+          projection={projection}
+          styleOpen={styleOpen}
+          onToggleStyle={() => {
+            const nextOpen = !styleOpen;
+            setStyleOpen(nextOpen);
+            setPinned(nextOpen);
+          }}
+        />
+      )}
+      {interactive && styleOpen && <DesktopStyleBar settings={settings} />}
       <div className="lyrics-surface__drag-region" />
       <div className="desktop-lyrics__content">
         {line ? (

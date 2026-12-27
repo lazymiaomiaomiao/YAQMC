@@ -1121,6 +1121,13 @@ export const zhCN = {
       widthRegular: '标准',
       widthWide: '宽',
       resetPosition: '重置位置',
+      quickStyle: '切换样式',
+      decreaseFontSize: '缩小字号',
+      increaseFontSize: '增大字号',
+      toggleLineMode: '切换单行/双行',
+      cycleAlignment: '切换对齐方式',
+      toggleBackground: '切换歌词背景',
+      styleColorPreset: '配色：{{name}}',
     },
     plugins: {
       updates: pluginUpdates,

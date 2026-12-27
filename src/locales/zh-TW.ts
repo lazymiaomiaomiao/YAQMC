@@ -1122,6 +1122,13 @@ export const zhTW = {
       widthRegular: '標準',
       widthWide: '寬',
       resetPosition: '重置位置',
+      quickStyle: '切換樣式',
+      decreaseFontSize: '縮小字號',
+      increaseFontSize: '增大字號',
+      toggleLineMode: '切換單行/雙行',
+      cycleAlignment: '切換對齊方式',
+      toggleBackground: '切換歌詞背景',
+      styleColorPreset: '配色：{{name}}',
     },
     plugins: {
       updates: pluginUpdates,
