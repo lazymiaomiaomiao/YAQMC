@@ -272,18 +272,18 @@ async fn resolve_for_download(
     }
 }
 
-/// Render a provider lyric document as a standard LRC file (UTF-8 with BOM).
+/// Render a provider lyric document as a standard LRC file using the most
+/// widely accepted encoding for desktop players: UTF-8 without BOM and CRLF
+/// line endings (some Windows players such as older PotPlayer builds fail to
+/// recognize BOM-prefixed or LF-only `.lrc` files).
 ///
 /// Line-level timestamps become `[mm:ss.xx]` tags; translations, when present,
 /// are emitted on the following line with the same timestamp. Unsynchronized
 /// lyrics keep their plain text lines after the metadata header.
 pub fn render_lrc(song: &Song, document: &LyricDocument) -> String {
+    const EOL: &str = "\r\n";
     let mut output = String::new();
-    output.push('\u{feff}');
-    output.push_str(&format!(
-        "[ti:{}]\n",
-        sanitize_metadata(&song.title)
-    ));
+    output.push_str(&format!("[ti:{}]{EOL}", sanitize_metadata(&song.title)));
     let artists = song
         .artists
         .iter()
@@ -291,11 +291,11 @@ pub fn render_lrc(song: &Song, document: &LyricDocument) -> String {
         .collect::<Vec<_>>()
         .join("/");
     if !artists.trim().is_empty() {
-        output.push_str(&format!("[ar:{}]\n", sanitize_metadata(&artists)));
+        output.push_str(&format!("[ar:{}]{EOL}", sanitize_metadata(&artists)));
     }
     if !song.album.title.trim().is_empty() {
         output.push_str(&format!(
-            "[al:{}]\n",
+            "[al:{}]{EOL}",
             sanitize_metadata(&song.album.title)
         ));
     }
@@ -307,20 +307,20 @@ pub fn render_lrc(song: &Song, document: &LyricDocument) -> String {
         let Some(start_ms) = line.start_ms.filter(|_| synced) else {
             if !text.trim().is_empty() {
                 output.push_str(&sanitize_metadata(text));
-                output.push('\n');
+                output.push_str(EOL);
             }
             continue;
         };
         let time_ms = shift_offset(start_ms, offset_ms);
         let timestamp = format_lrc_time(time_ms);
-        output.push_str(&format!("[{timestamp}]{text}\n"));
+        output.push_str(&format!("[{timestamp}]{text}{EOL}"));
         if let Some(translation) = line
             .translation
             .as_deref()
             .map(sanitize_metadata)
             .filter(|value| !value.trim().is_empty())
         {
-            output.push_str(&format!("[{timestamp}]{translation}\n"));
+            output.push_str(&format!("[{timestamp}]{translation}{EOL}"));
         }
     }
     output
@@ -853,12 +853,13 @@ mod tests {
             Some(lrc_path.to_string_lossy().into_owned())
         );
         let written = std::fs::read_to_string(&lrc_path).expect("read lrc");
+        assert!(!written.starts_with('\u{feff}'), "BOM breaks some players");
         assert!(written.contains("[ti:track-0]"));
         assert!(written.contains("[ar:Artist]"));
         assert!(written.contains("[al:Album]"));
-        assert!(written.contains("[00:01.50]First line"));
-        assert!(written.contains("[00:01.50]第一行"));
-        assert!(written.contains("[01:01.04]Second line"));
+        assert!(written.contains("[00:01.50]First line\r\n"));
+        assert!(written.contains("[00:01.50]第一行\r\n"));
+        assert!(written.contains("[01:01.04]Second line\r\n"));
     }
 
     #[tokio::test]
@@ -902,7 +903,8 @@ mod tests {
         }))
         .expect("unsynced lyrics");
         let rendered = render_lrc(&sample_song(), &document);
-        assert!(rendered.contains("[ti:track-0]"));
-        assert!(rendered.contains("\nPlain line\n"));
+        assert!(!rendered.starts_with('\u{feff}'));
+        assert!(rendered.contains("[ti:track-0]\r\n"));
+        assert!(rendered.contains("\r\nPlain line\r\n"));
     }
 }
